@@ -1,0 +1,31 @@
+# --- General Operating System and Editor Files ---
+.DS_Store
+.vscode/
+
+# --- Dependency Folders ---
+# Node.js/Backend (if using Node)
+/backend/node_modules
+# Python/Backend (if using Python)
+/backend/__pycache__
+/backend/venv
+
+# --- Terraform Configuration and State ---
+# Exclude local state files (state is stored remotely in Cloud Storage)
+/infra/*.tfstate
+/infra/*.tfstate.*
+# Exclude crash log files
+/infra/crash.log
+# Exclude Terraform temporary files
+/infra/.terraform
+# Exclude variable files which might contain secrets (like DB passwords)
+/infra/terraform.tfvars
+/infra/*.auto.tfvars
+
+# --- Docker & Container Files ---
+# Exclude any locally built image tarballs
+*.tar
+
+# --- Configuration & Secrets ---
+# Exclude environment variables file (contains DB connection details/passwords)
+.env
+/backend/.env
