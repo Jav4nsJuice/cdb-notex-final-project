@@ -1,50 +1,80 @@
 const express = require('express');
+const { Pool } = require('pg');
 const app = express();
-const port = process.env.PORT || 8080; // Cloud Run requires the PORT environment variable
+const port = process.env.PORT || 8080;
 
-// Middleware to parse JSON bodies
 app.use(express.json());
 
-// Enable CORS for frontend access (Crucial when deploying to different origins)
+// CORS Configuration: ADDED 'PUT' and 'DELETE' here
 app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*'); // Adjust this to your Cloud Run frontend URL later
-    res.header('Access-Control-Allow-Methods', 'GET,POST,DELETE');
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE'); // <--- Updated
     res.header('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+        return res.status(200).end();
+    }
     next();
 });
 
-// --- API Endpoints ---
-
-// Health Check
-app.get('/health', (req, res) => {
-    res.status(200).send({ status: 'OK', message: 'NoteX API is running!' });
+const pool = new Pool({
+    user: process.env.DB_USER,
+    password: process.env.DB_PASS,
+    database: process.env.DB_NAME,
+    host: process.env.DB_HOST, 
 });
 
-// 1. POST /notes (CREATE)
+app.get('/health', (req, res) => res.status(200).send({ status: 'OK' }));
+
+// READ
+app.get('/notes', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM notes ORDER BY created_at DESC');
+        res.status(200).json(result.rows);
+    } catch (err) {
+        console.error(err);
+        res.status(500).send('Server Error');
+    }
+});
+
+// CREATE
 app.post('/notes', async (req, res) => {
     const { title, description } = req.body;
-    // TODO: Implement database insertion logic here
-    console.log(`Received new note: ${title}`);
-    res.status(201).send({ message: 'Note created successfully (placeholder)', data: { title, description } });
+    try {
+        const query = 'INSERT INTO notes(title, description) VALUES($1, $2) RETURNING *';
+        const result = await pool.query(query, [title, description]);
+        res.status(201).json(result.rows[0]);
+    } catch (err) {
+        console.error(err);
+        res.status(500).send('Server Error');
+    }
 });
 
-// 2. GET /notes (READ ALL)
-app.get('/notes', async (req, res) => {
-    // TODO: Implement database query to fetch all notes here
-    const mockNotes = [
-        { id: 1, title: "Mock Note 1", description: "This is a test note." }
-    ];
-    res.status(200).send(mockNotes);
-});
+// --- NEW ENDPOINTS ADDED BELOW ---
 
-// 3. GET /notes/:id (READ SINGLE)
-app.get('/notes/:id', async (req, res) => {
+// DELETE
+app.delete('/notes/:id', async (req, res) => {
     const { id } = req.params;
-    // TODO: Implement database query to fetch one note by ID here
-    res.status(200).send({ id, title: `Note ${id}`, description: "Single note fetched (placeholder)" });
+    try {
+        await pool.query('DELETE FROM notes WHERE id = $1', [id]);
+        res.status(200).send({ message: 'Note deleted' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).send('Server Error');
+    }
 });
 
-// Start Server
-app.listen(port, () => {
-    console.log(`NoteX Backend listening on port ${port}`);
+// UPDATE (Edit)
+app.put('/notes/:id', async (req, res) => {
+    const { id } = req.params;
+    const { title, description } = req.body;
+    try {
+        const query = 'UPDATE notes SET title = $1, description = $2 WHERE id = $3 RETURNING *';
+        const result = await pool.query(query, [title, description, id]);
+        res.status(200).json(result.rows[0]);
+    } catch (err) {
+        console.error(err);
+        res.status(500).send('Server Error');
+    }
 });
+
+app.listen(port, () => console.log(`NoteX Backend listening on port ${port}`));
